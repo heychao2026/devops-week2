@@ -1,0 +1,68 @@
+name: ML Pipeline - Train, Evaluate, Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ========== Job 1: 训练 ==========
+  train:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Train model
+        run: python train.py
+
+      - name: Upload model artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: model
+          path: model.json
+          retention-days: 7
+
+  # ========== Job 2: 评估（依赖训练成功） ==========
+  evaluate:
+    needs: train          # 关键：train 成功后才会执行
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download model artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: model
+
+      - name: Evaluate model
+        run: python evaluate.py
+
+  # ========== Job 3: 部署（依赖评估成功 + 只在 main 分支） ==========
+  deploy:
+    needs: evaluate       # 关键：评估通过后才会执行
+    if: github.ref == 'refs/heads/main'   # 关键：只有 main 分支才部署
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download model artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: model
+
+      - name: Deploy to production
+        run: |
+          echo "🚢 Deploying model to production..."
+          cat model.json
+          echo "✅ Deployment complete!"
